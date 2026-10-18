@@ -24,7 +24,8 @@ export default function App() {
       dir="rtl"
     >
       <div className="mx-auto mb-6 max-w-6xl md:mb-8">
-        <div className="mb-4 px-1 md:hidden">
+        <div className="mb-4 flex items-center gap-2.5 px-1 md:hidden">
+          <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-xl shadow-xs" />
           <p className="text-sm font-semibold tracking-tight">Academic & Life Hub</p>
         </div>
         <nav className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-stone-200/60 bg-white/80 p-2 shadow-2xs backdrop-blur-md">
