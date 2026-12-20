@@ -436,6 +436,31 @@ export function TasksPage() {
 
 const MAKEUP_KINDS = ['הרצאה', 'תרגול', 'מעבדה'];
 
+// סדר: הרצאות, תרגולים, מעבדות, אחר — ובתוך כל סוג לפי מספר ואז תאריך
+function sortMakeups(a: TaskItem, b: TaskItem) {
+  const rank = (k?: string) => {
+    const i = MAKEUP_KINDS.indexOf(k ?? '');
+    return i === -1 ? MAKEUP_KINDS.length : i;
+  };
+  const byKind = rank(a.kind) - rank(b.kind);
+  if (byKind !== 0) return byKind;
+  if (rank(a.kind) === MAKEUP_KINDS.length) {
+    const byName = (a.kind ?? '').localeCompare(b.kind ?? '');
+    if (byName !== 0) return byName;
+  }
+  const na = parseFloat(a.number ?? '');
+  const nb = parseFloat(b.number ?? '');
+  if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+  if (Number.isNaN(na) !== Number.isNaN(nb)) return Number.isNaN(na) ? 1 : -1;
+  return sortByDate(a, b);
+}
+
+function formatShort(value?: string) {
+  if (!value) return 'ללא תאריך';
+  const [y, m, d] = value.split('-');
+  return y && m && d ? `${Number(d)}/${Number(m)}` : value;
+}
+
 function MakeupsSection({
   items,
   courseNames,
@@ -462,10 +487,18 @@ function MakeupsSection({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [lastDone, setLastDone] = useState<TaskItem | null>(null);
 
-  const openAdd = () => {
+  const openAdd = (presetCourse?: string) => {
     setEditingId(null);
-    setCourseChoice(courseNames[0] ?? OTHER);
-    setOtherCourse('');
+    if (presetCourse && courseNames.includes(presetCourse)) {
+      setCourseChoice(presetCourse);
+      setOtherCourse('');
+    } else if (presetCourse) {
+      setCourseChoice(OTHER);
+      setOtherCourse(presetCourse);
+    } else {
+      setCourseChoice(courseNames[0] ?? OTHER);
+      setOtherCourse('');
+    }
     setKind('הרצאה');
     setOtherKind('');
     setNumber('');
@@ -497,6 +530,19 @@ function MakeupsSection({
     setSaveError(null);
     setOpen(true);
   };
+
+  // קבוצה לכל קורס: כל הקורסים ממרכז הלימודים + קורסים "אחר" שיש להם השלמות
+  const groups = useMemo(() => {
+    const names = [...courseNames];
+    for (const t of items) {
+      const c = (t.course ?? '').trim();
+      if (c && !names.includes(c)) names.push(c);
+    }
+    return names.map((name) => ({
+      name,
+      list: items.filter((t) => (t.course ?? '').trim() === name).sort(sortMakeups),
+    }));
+  }, [courseNames, items]);
 
   const course = courseChoice === OTHER ? otherCourse.trim() : courseChoice;
   const kindValue = kind === OTHER ? otherKind.trim() : kind;
@@ -551,7 +597,7 @@ function MakeupsSection({
           )}
         </h2>
         <button
-          onClick={openAdd}
+          onClick={() => openAdd()}
           className="flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-teal-700 cursor-pointer"
         >
           <Plus size={14} />
@@ -570,80 +616,80 @@ function MakeupsSection({
         </div>
       )}
 
-      {items.length === 0 ? (
+      {courseNames.length === 0 && items.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-stone-200 bg-stone-50 py-8 text-center text-xs text-stone-400">
-          {loading ? 'טוען...' : 'אין השלמות פתוחות 🎉'}
+          {loading ? 'טוען...' : 'אין עדיין קורסים או השלמות.'}
         </div>
       ) : (
-        <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl border border-stone-200/70 bg-white">
-          {items.map((task) => {
-            const info = dateInfo(task.dueDate);
-            return (
-              <li key={task.id} className="flex items-center gap-3 px-3 py-3.5 transition hover:bg-stone-50/70 sm:gap-4 sm:px-5 sm:py-4">
-                <button
-                  type="button"
-                  onClick={() => complete(task)}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-transparent transition hover:border-teal-500 hover:text-teal-500 cursor-pointer"
-                  title="סיימתי — הסר מההשלמות"
-                  aria-label="סיימתי"
-                >
-                  <Check size={14} strokeWidth={3} />
-                </button>
-
-                <div
-                  className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl sm:h-16 sm:w-16 ${
-                    !info.day ? 'bg-stone-50 text-stone-300' : info.overdue ? 'bg-rose-50 text-rose-600' : 'bg-teal-50 text-teal-700'
-                  }`}
-                >
-                  {info.day ? (
-                    <>
-                      <span className="text-xl font-bold leading-none sm:text-2xl">{info.day}</span>
-                      <span className="mt-1 text-[10px] font-medium sm:text-[11px]">{info.month}</span>
-                    </>
-                  ) : (
-                    <CalendarIcon size={20} />
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {groups.map(({ name, list }) => (
+            <div key={name} className="overflow-hidden rounded-3xl border border-stone-200/70 bg-white">
+              <div className="flex items-center justify-between gap-2 border-b border-stone-100 bg-stone-50/60 px-4 py-3">
+                <h3 className="flex min-w-0 items-center gap-2 text-sm font-bold text-stone-900">
+                  <span className="truncate">{name}</span>
+                  {list.length > 0 && (
+                    <span className="shrink-0 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700">{list.length}</span>
                   )}
-                </div>
+                </h3>
+                <button
+                  onClick={() => openAdd(name)}
+                  className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-teal-700 transition hover:bg-teal-50 cursor-pointer"
+                  title={`הוספת השלמה ל${name}`}
+                >
+                  <Plus size={13} />
+                  הוספה
+                </button>
+              </div>
 
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-sm font-semibold leading-snug text-stone-900 sm:text-base">{task.title}</h3>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
-                    {task.course && (
-                      <span className="rounded-full bg-teal-50 px-2 py-0.5 font-medium text-teal-700">{task.course}</span>
-                    )}
-                    <span className={`px-0.5 ${info.day ? 'hidden sm:inline' : ''}`}>{info.label}</span>
-                    {info.countdown && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          info.overdue ? 'bg-rose-50 text-rose-700' : info.soon ? 'bg-amber-50 text-amber-800' : 'bg-stone-100 text-stone-600'
-                        }`}
-                      >
-                        {info.countdown}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center">
-                  <button
-                    onClick={() => openEdit(task)}
-                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-indigo-600 cursor-pointer"
-                    title="עריכה"
-                  >
-                    <Edit3 size={16} />
-                  </button>
-                  <button
-                    onClick={() => void onRemove(task.id)}
-                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-rose-600 cursor-pointer"
-                    title="מחיקה"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+              {list.length === 0 ? (
+                <p className="px-4 py-4 text-xs text-stone-400">אין השלמות לקורס זה ✓</p>
+              ) : (
+                <ul className="divide-y divide-stone-100">
+                  {list.map((task) => {
+                    const info = dateInfo(task.dueDate);
+                    return (
+                      <li key={task.id} className="flex items-center gap-3 px-4 py-2.5 transition hover:bg-stone-50/70">
+                        <button
+                          type="button"
+                          onClick={() => complete(task)}
+                          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-transparent transition hover:border-teal-500 hover:text-teal-500 cursor-pointer"
+                          title="סיימתי — הסר מההשלמות"
+                          aria-label="סיימתי"
+                        >
+                          <Check size={12} strokeWidth={3} />
+                        </button>
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-stone-800">{task.title}</span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            !info.day ? 'bg-stone-100 text-stone-400' : info.overdue ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-600'
+                          }`}
+                        >
+                          {formatShort(task.dueDate)}
+                        </span>
+                        <div className="flex shrink-0 items-center">
+                          <button
+                            onClick={() => openEdit(task)}
+                            className="rounded-lg p-1 text-stone-400 transition hover:text-indigo-600 cursor-pointer"
+                            title="עריכה"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                          <button
+                            onClick={() => void onRemove(task.id)}
+                            className="rounded-lg p-1 text-stone-400 transition hover:text-rose-600 cursor-pointer"
+                            title="מחיקה"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       {open && (
