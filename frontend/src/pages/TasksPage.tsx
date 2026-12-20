@@ -12,6 +12,7 @@ interface TaskItem {
   course?: string;
   dueDate?: string;
   weight?: string;
+  grade?: string;
   notes?: string;
   done?: boolean;
   createdAt?: number;
@@ -76,6 +77,7 @@ export function TasksPage() {
   const [otherCourse, setOtherCourse] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [weight, setWeight] = useState('');
+  const [grade, setGrade] = useState('');
   const [notes, setNotes] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -85,6 +87,7 @@ export function TasksPage() {
     setOtherCourse('');
     setDueDate('');
     setWeight('');
+    setGrade('');
     setNotes('');
     setSaveError(null);
     setModal({ category, editingId: null });
@@ -102,6 +105,7 @@ export function TasksPage() {
     }
     setDueDate(task.dueDate ?? '');
     setWeight(task.weight ?? '');
+    setGrade(task.grade ?? '');
     setNotes(task.notes ?? '');
     setSaveError(null);
     setModal({ category: task.category === 'academic' ? 'academic' : 'general', editingId: task.id });
@@ -116,7 +120,7 @@ export function TasksPage() {
     if (!modal || !canSave) return;
     const data =
       modal.category === 'academic'
-        ? { category: 'academic' as const, title: title.trim(), course, dueDate, weight: weight.trim().replace('%', ''), notes: notes.trim() }
+        ? { category: 'academic' as const, title: title.trim(), course, dueDate, weight: weight.trim().replace('%', ''), grade: grade.trim(), notes: notes.trim() }
         : { category: 'general' as const, title: title.trim(), dueDate, notes: notes.trim() };
     try {
       if (modal.editingId) {
@@ -193,6 +197,15 @@ export function TasksPage() {
             {isAcademic && (
               <span className="rounded-full bg-stone-100 px-2 py-0.5 font-medium text-stone-600">
                 {task.weight ? `${task.weight}% מהציון` : 'ללא אחוז'}
+              </span>
+            )}
+            {isAcademic && (
+              <span
+                className={`rounded-full px-2 py-0.5 font-medium ${
+                  task.grade ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500'
+                }`}
+              >
+                {task.grade ? `ציון: ${task.grade}` : 'לא ניתן ציון'}
               </span>
             )}
             <span className={`px-0.5 ${info.day ? 'hidden sm:inline' : ''}`}>{info.label}</span>
@@ -370,6 +383,19 @@ export function TasksPage() {
                   </div>
                 )}
               </div>
+
+              {modal.category === 'academic' && (
+                <div>
+                  <label className="block text-xs font-medium text-stone-500 mb-1">ציון (אופציונלי)</label>
+                  <input
+                    value={grade}
+                    onChange={(e) => setGrade(e.target.value)}
+                    inputMode="decimal"
+                    placeholder="למשל: 95"
+                    className={inputClass}
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-medium text-stone-500 mb-1">הערות (אופציונלי)</label>
