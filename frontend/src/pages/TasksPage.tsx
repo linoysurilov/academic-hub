@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ListChecks, Plus, Trash2, Edit3, X, Check, GraduationCap, Sparkles, Calendar as CalendarIcon, StickyNote } from 'lucide-react';
+import { ListChecks, Plus, Trash2, Edit3, X, Check, GraduationCap, Sparkles, Calendar as CalendarIcon, StickyNote, RotateCcw } from 'lucide-react';
 import { COLLECTIONS } from '../firebase';
 import { useFirestoreCollection } from '../lib/useFirestoreCollection';
 
 type TaskCategory = 'academic' | 'general';
+type StoredCategory = TaskCategory | 'makeup';
 
 interface TaskItem {
   id: string;
-  category: TaskCategory;
+  category: StoredCategory;
   title: string;
+  kind?: string;
+  number?: string;
   course?: string;
   dueDate?: string;
   weight?: string;
@@ -69,7 +72,9 @@ export function TasksPage() {
   );
 
   const academic = useMemo(() => items.filter((t) => t.category === 'academic').sort(sortByDate), [items]);
-  const general = useMemo(() => items.filter((t) => t.category !== 'academic').sort(sortByDate), [items]);
+  const general = useMemo(() => items.filter((t) => t.category !== 'academic' && t.category !== 'makeup').sort(sortByDate), [items]);
+
+  const makeups = useMemo(() => items.filter((t) => t.category === 'makeup').sort(sortByDate), [items]);
 
   const [modal, setModal] = useState<{ category: TaskCategory; editingId: string | null } | null>(null);
   const [title, setTitle] = useState('');
@@ -312,6 +317,14 @@ export function TasksPage() {
       <div className="space-y-10">
         {renderSection('academic', academic)}
         {renderSection('general', general)}
+        <MakeupsSection
+          items={makeups}
+          courseNames={courseNames}
+          loading={loading}
+          onAdd={(data) => add(data as Omit<TaskItem, 'id'>)}
+          onSave={(task) => save(task)}
+          onRemove={(id) => remove(id)}
+        />
       </div>
 
       {modal && (
@@ -418,5 +431,291 @@ export function TasksPage() {
         </div>
       )}
     </div>
+  );
+}
+
+const MAKEUP_KINDS = ['הרצאה', 'תרגול', 'מעבדה'];
+
+function MakeupsSection({
+  items,
+  courseNames,
+  loading,
+  onAdd,
+  onSave,
+  onRemove,
+}: {
+  items: TaskItem[];
+  courseNames: string[];
+  loading: boolean;
+  onAdd: (data: Omit<TaskItem, 'id'>) => Promise<unknown>;
+  onSave: (task: TaskItem) => Promise<unknown>;
+  onRemove: (id: string) => Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [courseChoice, setCourseChoice] = useState('');
+  const [otherCourse, setOtherCourse] = useState('');
+  const [kind, setKind] = useState('הרצאה');
+  const [otherKind, setOtherKind] = useState('');
+  const [number, setNumber] = useState('');
+  const [date, setDate] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [lastDone, setLastDone] = useState<TaskItem | null>(null);
+
+  const openAdd = () => {
+    setEditingId(null);
+    setCourseChoice(courseNames[0] ?? OTHER);
+    setOtherCourse('');
+    setKind('הרצאה');
+    setOtherKind('');
+    setNumber('');
+    setDate('');
+    setSaveError(null);
+    setOpen(true);
+  };
+
+  const openEdit = (task: TaskItem) => {
+    setEditingId(task.id);
+    const course = task.course ?? '';
+    if (course && courseNames.includes(course)) {
+      setCourseChoice(course);
+      setOtherCourse('');
+    } else {
+      setCourseChoice(OTHER);
+      setOtherCourse(course);
+    }
+    const k = task.kind ?? '';
+    if (MAKEUP_KINDS.includes(k)) {
+      setKind(k);
+      setOtherKind('');
+    } else {
+      setKind(OTHER);
+      setOtherKind(k);
+    }
+    setNumber(task.number ?? '');
+    setDate(task.dueDate ?? '');
+    setSaveError(null);
+    setOpen(true);
+  };
+
+  const course = courseChoice === OTHER ? otherCourse.trim() : courseChoice;
+  const kindValue = kind === OTHER ? otherKind.trim() : kind;
+  const canSave = !!course && !!kindValue && !!date;
+
+  const submit = async () => {
+    if (!canSave) return;
+    const data = {
+      category: 'makeup' as const,
+      title: `${kindValue}${number.trim() ? ` ${number.trim()}` : ''}`,
+      course,
+      kind: kindValue,
+      number: number.trim(),
+      dueDate: date,
+    };
+    try {
+      if (editingId) {
+        const existing = items.find((t) => t.id === editingId);
+        if (existing) await onSave({ ...existing, ...data });
+      } else {
+        await onAdd({ ...data, done: false, createdAt: Date.now() });
+      }
+      setOpen(false);
+    } catch (err) {
+      console.error(err);
+      setSaveError('השמירה נכשלה. נסי שוב.');
+    }
+  };
+
+  // סימון וי = ההשלמה בוצעה ונמחקת מהרשימה (עם אפשרות לבטל לכמה שניות)
+  const complete = (task: TaskItem) => {
+    setLastDone(task);
+    void onRemove(task.id);
+    window.setTimeout(() => setLastDone((cur) => (cur?.id === task.id ? null : cur)), 6000);
+  };
+
+  const undo = () => {
+    if (!lastDone) return;
+    const { id: _id, ...rest } = lastDone;
+    void onAdd(rest);
+    setLastDone(null);
+  };
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-bold text-stone-900 sm:text-lg">
+          <RotateCcw className="h-5 w-5 text-teal-600" />
+          השלמות
+          {items.length > 0 && (
+            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-stone-500">{items.length}</span>
+          )}
+        </h2>
+        <button
+          onClick={openAdd}
+          className="flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-teal-700 cursor-pointer"
+        >
+          <Plus size={14} />
+          הוספה
+        </button>
+      </div>
+
+      {lastDone && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-stone-900 px-4 py-2.5 text-xs text-white">
+          <span>
+            ✓ {lastDone.title} ב{lastDone.course} סומנה כהושלמה
+          </span>
+          <button onClick={undo} className="font-semibold text-teal-300 hover:text-teal-200 cursor-pointer">
+            ביטול
+          </button>
+        </div>
+      )}
+
+      {items.length === 0 ? (
+        <div className="rounded-3xl border border-dashed border-stone-200 bg-stone-50 py-8 text-center text-xs text-stone-400">
+          {loading ? 'טוען...' : 'אין השלמות פתוחות 🎉'}
+        </div>
+      ) : (
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl border border-stone-200/70 bg-white">
+          {items.map((task) => {
+            const info = dateInfo(task.dueDate);
+            return (
+              <li key={task.id} className="flex items-center gap-3 px-3 py-3.5 transition hover:bg-stone-50/70 sm:gap-4 sm:px-5 sm:py-4">
+                <button
+                  type="button"
+                  onClick={() => complete(task)}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-stone-300 bg-white text-transparent transition hover:border-teal-500 hover:text-teal-500 cursor-pointer"
+                  title="סיימתי — הסר מההשלמות"
+                  aria-label="סיימתי"
+                >
+                  <Check size={14} strokeWidth={3} />
+                </button>
+
+                <div
+                  className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl sm:h-16 sm:w-16 ${
+                    !info.day ? 'bg-stone-50 text-stone-300' : info.overdue ? 'bg-rose-50 text-rose-600' : 'bg-teal-50 text-teal-700'
+                  }`}
+                >
+                  {info.day ? (
+                    <>
+                      <span className="text-xl font-bold leading-none sm:text-2xl">{info.day}</span>
+                      <span className="mt-1 text-[10px] font-medium sm:text-[11px]">{info.month}</span>
+                    </>
+                  ) : (
+                    <CalendarIcon size={20} />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-semibold leading-snug text-stone-900 sm:text-base">{task.title}</h3>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+                    {task.course && (
+                      <span className="rounded-full bg-teal-50 px-2 py-0.5 font-medium text-teal-700">{task.course}</span>
+                    )}
+                    <span className={`px-0.5 ${info.day ? 'hidden sm:inline' : ''}`}>{info.label}</span>
+                    {info.countdown && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          info.overdue ? 'bg-rose-50 text-rose-700' : info.soon ? 'bg-amber-50 text-amber-800' : 'bg-stone-100 text-stone-600'
+                        }`}
+                      >
+                        {info.countdown}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center">
+                  <button
+                    onClick={() => openEdit(task)}
+                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-indigo-600 cursor-pointer"
+                    title="עריכה"
+                  >
+                    <Edit3 size={16} />
+                  </button>
+                  <button
+                    onClick={() => void onRemove(task.id)}
+                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-rose-600 cursor-pointer"
+                    title="מחיקה"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {open && (
+        <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={() => setOpen(false)}>
+          <div
+            className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6 space-y-4 border border-stone-100 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between">
+              <h3 className="font-bold text-stone-900 text-base">{editingId ? 'עריכת השלמה' : 'השלמה חדשה'}</h3>
+              <button onClick={() => setOpen(false)} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-500 mb-1">קורס</label>
+                <select value={courseChoice} onChange={(e) => setCourseChoice(e.target.value)} className={inputClass}>
+                  {courseNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                  <option value={OTHER}>אחר (הקלדה ידנית)</option>
+                </select>
+                {courseChoice === OTHER && (
+                  <input value={otherCourse} onChange={(e) => setOtherCourse(e.target.value)} placeholder="שם הקורס" className={`${inputClass} mt-2`} />
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-500 mb-1">סוג</label>
+                  <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputClass}>
+                    {MAKEUP_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                    <option value={OTHER}>אחר</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-500 mb-1">מספר (אופציונלי)</label>
+                  <input value={number} onChange={(e) => setNumber(e.target.value)} inputMode="numeric" placeholder="למשל: 4" className={inputClass} />
+                </div>
+              </div>
+              {kind === OTHER && (
+                <input value={otherKind} onChange={(e) => setOtherKind(e.target.value)} placeholder="מה צריך להשלים? למשל: סיכום פרק" className={inputClass} />
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-stone-500 mb-1">תאריך</label>
+                <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+              </div>
+
+              {saveError && <p className="text-xs text-rose-600">{saveError}</p>}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={() => void submit()}
+                disabled={!canSave}
+                className="bg-stone-900 text-white text-sm font-medium px-5 py-2.5 rounded-2xl hover:bg-stone-800 transition disabled:opacity-30 cursor-pointer shadow-xs"
+              >
+                {editingId ? 'שמור שינויים' : 'הוסף השלמה'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
