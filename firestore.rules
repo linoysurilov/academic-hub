@@ -16,5 +16,8 @@ service cloud.firestore {
     match /exams/{id} {
       allow read, write: if true;
     }
+    match /todo_tasks/{id} {
+      allow read, write: if true;
+    }
   }
 }

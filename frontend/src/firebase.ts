@@ -44,4 +44,5 @@ export const COLLECTIONS = {
   scheduleNotes: 'schedule_notes',
   tasks: 'academic_courses',
   exams: 'exams',
+  todos: 'todo_tasks',
 } as const

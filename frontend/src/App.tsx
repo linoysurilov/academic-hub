@@ -1,18 +1,20 @@
 import { useState } from 'react'
-import { Calendar, Clock, BookOpen, CalendarDays } from 'lucide-react'
+import { Calendar, Clock, BookOpen, CalendarDays, ListChecks } from 'lucide-react'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { CalendarPage } from './pages/CalendarPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { AcademicHub } from './pages/AcademicHub'
 import { ExamsPage } from './pages/ExamsPage'
+import { TasksPage } from './pages/TasksPage'
 
-type HubTab = 'calendar' | 'schedule' | 'academic' | 'exams'
+type HubTab = 'calendar' | 'schedule' | 'academic' | 'exams' | 'tasks'
 
 const TABS: { id: HubTab; label: string; icon: typeof BookOpen }[] = [
   { id: 'calendar', label: 'לוח שנה', icon: Calendar },
   { id: 'schedule', label: 'מערכת שעות', icon: Clock },
   { id: 'academic', label: 'מרכז לימודים', icon: BookOpen },
   { id: 'exams', label: 'לוח מבחנים', icon: CalendarDays },
+  { id: 'tasks', label: 'מטלות', icon: ListChecks },
 ]
 
 export default function App() {
@@ -70,6 +72,11 @@ export default function App() {
         <section hidden={activeTab !== 'exams'} className={activeTab === 'exams' ? 'block' : 'hidden'}>
           <ErrorBoundary>
             <ExamsPage />
+          </ErrorBoundary>
+        </section>
+        <section hidden={activeTab !== 'tasks'} className={activeTab === 'tasks' ? 'block' : 'hidden'}>
+          <ErrorBoundary>
+            <TasksPage />
           </ErrorBoundary>
         </section>
       </main>
