@@ -140,16 +140,16 @@ export function CalendarPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="min-w-[640px] p-3 sm:p-4">
-            <div className="mb-2 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-stone-400">
+        <div>
+          <div className="p-1.5 sm:p-4">
+            <div className="mb-2 grid grid-cols-7 gap-0.5 text-center text-[10px] font-medium text-stone-400 sm:gap-1 sm:text-[11px]">
               {WEEKDAY_LABELS.map((label) => (
                 <div key={label} className="py-1">
                   {label}
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-0.5 sm:gap-1">
               {cells.map((cell) => {
                 const dayHolidays = holidays.get(cell.key) ?? []
                 const dayEvents = events.filter((event) => event.date === cell.key)
@@ -159,7 +159,7 @@ export function CalendarPage() {
                     key={cell.key}
                     type="button"
                     onClick={() => setSelectedKey(cell.key)}
-                    className={`min-h-[5.5rem] rounded-2xl border p-1.5 text-right transition sm:min-h-[6.5rem] sm:p-2 ${
+                    className={`min-h-[4.25rem] min-w-0 overflow-hidden rounded-xl border p-1 text-right transition sm:min-h-[6.5rem] sm:rounded-2xl sm:p-2 ${
                       cell.isToday
                         ? 'border-transparent bg-linear-to-br from-indigo-500 to-violet-600 text-white shadow-md'
                         : selected
@@ -169,27 +169,27 @@ export function CalendarPage() {
                             : 'border-transparent bg-transparent text-stone-300'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1">
-                      <span className={`text-[10px] leading-tight ${cell.isToday ? 'text-white/80' : 'text-stone-400'}`}>
+                    <div className="flex flex-col-reverse items-start gap-0 sm:flex-row sm:items-start sm:justify-between sm:gap-1">
+                      <span className={`truncate text-[8px] leading-tight sm:text-[10px] ${cell.isToday ? 'text-white/80' : 'text-stone-400'}`}>
                         {cell.hebrewDay}
                       </span>
-                      <span className={`text-sm font-semibold ${cell.isToday ? 'text-white' : 'text-stone-800'}`}>
+                      <span className={`text-xs font-semibold leading-tight sm:text-sm ${cell.isToday ? 'text-white' : 'text-stone-800'}`}>
                         {cell.gregorianDay}
                       </span>
                     </div>
                     {dayHolidays[0] && (
-                      <p className={`mt-1 truncate text-[10px] font-medium ${cell.isToday ? 'text-amber-100' : 'text-rose-600'}`}>
+                      <p className={`mt-0.5 truncate text-[8px] font-medium sm:mt-1 sm:text-[10px] ${cell.isToday ? 'text-amber-100' : 'text-rose-600'}`}>
                         {dayHolidays[0]}
                       </p>
                     )}
                     {dayEvents.length > 0 && (
-                      <div className="mt-1 flex flex-col gap-0.5">
+                      <div className="mt-0.5 flex min-w-0 flex-col gap-0.5 sm:mt-1">
                         {dayEvents.slice(0, 2).map((event) => {
                           const pastel = pastelOf(event.color)
                           return (
                             <span
                               key={event.id}
-                              className={`truncate rounded-md px-1 py-px text-[9px] font-medium ${
+                              className={`block truncate rounded px-0.5 py-px text-[8px] font-medium leading-tight sm:rounded-md sm:px-1 sm:text-[9px] ${
                                 cell.isToday ? 'bg-white/25 text-white' : `${pastel.bg} ${pastel.text}`
                               }`}
                             >
