@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { CalendarDays, Plus, Trash2, Award, Clock, Calendar as CalendarIcon, X } from 'lucide-react';
+import { CalendarDays, Plus, Trash2, Award, Clock, Calendar as CalendarIcon, X, Edit3 } from 'lucide-react';
 import { COLLECTIONS } from '../firebase';
 import { migrateLocalArray } from '../lib/migrateLocal';
 import { useFirestoreCollection } from '../lib/useFirestoreCollection';
@@ -13,15 +13,20 @@ interface ExamItem {
 }
 
 export function ExamsPage() {
-  const { items, add, remove } = useFirestoreCollection<ExamItem>(COLLECTIONS.exams);
+  const { items, add, save, remove } = useFirestoreCollection<ExamItem>(COLLECTIONS.exams);
   const exams = useMemo(() => {
+    // מיון לפי תאריך ואז לפי שעה; מבחנים בלי תאריך מופיעים בסוף
     return [...items].sort((a, b) => {
+      if (!a.date && !b.date) return (a.courseName || '').localeCompare(b.courseName || '');
       if (!a.date) return 1;
       if (!b.date) return -1;
-      return new Date(a.date).getTime() - new Date(b.date).getTime();
+      const byDate = a.date.localeCompare(b.date);
+      if (byDate !== 0) return byDate;
+      return (a.time || '').localeCompare(b.time || '');
     });
   }, [items]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const [courseName, setCourseName] = useState('');
   const [examDate, setExamDate] = useState('');
@@ -32,21 +37,48 @@ export function ExamsPage() {
     void migrateLocalArray('academic-hub-exams-data', COLLECTIONS.exams);
   }, []);
 
-  const addExam = async () => {
-    if (!courseName.trim()) return;
-
-    await add({
-      courseName: courseName.trim(),
-      date: examDate.trim(),
-      time: examTime.trim(),
-      grade: examGrade.trim(),
-    });
-
+  const closeModal = () => {
     setCourseName('');
     setExamDate('');
     setExamTime('');
     setExamGrade('');
+    setEditingId(null);
     setIsModalOpen(false);
+  };
+
+  const openAdd = () => {
+    closeModal();
+    setIsModalOpen(true);
+  };
+
+  const openEdit = (exam: ExamItem) => {
+    setEditingId(exam.id);
+    setCourseName(exam.courseName ?? '');
+    setExamDate(exam.date ?? '');
+    setExamTime(exam.time ?? '');
+    setExamGrade(exam.grade ?? '');
+    setIsModalOpen(true);
+  };
+
+  const addExam = async () => {
+    if (!courseName.trim()) return;
+
+    const data = {
+      courseName: courseName.trim(),
+      date: examDate.trim(),
+      time: examTime.trim(),
+      grade: examGrade.trim(),
+    };
+
+    if (editingId) {
+      // עדכון מבחן קיים בלבד (merge) — שאר השדות נשמרים כמו שהם
+      const existing = items.find((e) => e.id === editingId);
+      if (existing) await save({ ...existing, ...data });
+    } else {
+      await add(data);
+    }
+
+    closeModal();
   };
 
   const deleteExam = (id: string) => {
@@ -64,7 +96,7 @@ export function ExamsPage() {
           <p className="text-stone-500 text-xs md:text-sm mt-1">מעקב אחר כל מועדי המבחנים, השעות והציונים בתואר.</p>
         </div>
         <button
-          onClick={() => setIsModalOpen(true)}
+          onClick={openAdd}
           className="flex items-center gap-2 bg-stone-900 text-white px-5 py-2.5 rounded-2xl font-medium hover:bg-stone-800 transition shadow-xs cursor-pointer text-sm"
         >
           <Plus size={18} />
@@ -78,7 +110,7 @@ export function ExamsPage() {
           <h3 className="text-stone-700 font-bold text-base">אין עדיין מבחנים ברשימה</h3>
           <p className="text-stone-400 text-xs mt-1 mb-4">הוסיפי את המבחן הראשון שלך כדי לעקוב אחרי התאריכים והציונים.</p>
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={openAdd}
             className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-medium hover:bg-indigo-700 transition cursor-pointer"
           >
             הוסף מבחן ראשון
@@ -104,12 +136,21 @@ export function ExamsPage() {
                     )}
                   </div>
                 </div>
-                <button
-                  onClick={() => deleteExam(exam.id)}
-                  className="p-1.5 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-white transition cursor-pointer"
-                >
-                  <Trash2 size={16} />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => openEdit(exam)}
+                    className="p-1.5 rounded-xl text-stone-400 hover:text-indigo-600 hover:bg-white transition cursor-pointer"
+                    title="עריכת מבחן"
+                  >
+                    <Edit3 size={16} />
+                  </button>
+                  <button
+                    onClick={() => deleteExam(exam.id)}
+                    className="p-1.5 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-white transition cursor-pointer"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               </div>
 
               <div className="flex items-center justify-between pt-3 border-t border-stone-200/60 text-xs">
@@ -128,11 +169,11 @@ export function ExamsPage() {
 
       {/* מודאל הוספת מבחן */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={() => setIsModalOpen(false)}>
+        <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={closeModal}>
           <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6 space-y-4 border border-stone-100" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
-              <h3 className="font-bold text-stone-900 text-base">הוספת מבחן חדש</h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
+              <h3 className="font-bold text-stone-900 text-base">{editingId ? 'עריכת מבחן' : 'הוספת מבחן חדש'}</h3>
+              <button onClick={closeModal} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
                 <X size={18} />
               </button>
             </div>
@@ -190,7 +231,7 @@ export function ExamsPage() {
                 disabled={!courseName.trim()}
                 className="bg-stone-900 text-white text-sm font-medium px-5 py-2.5 rounded-2xl hover:bg-stone-800 transition disabled:opacity-30 cursor-pointer shadow-xs"
               >
-                שמור מבחן
+                {editingId ? 'שמור שינויים' : 'שמור מבחן'}
               </button>
             </div>
           </div>

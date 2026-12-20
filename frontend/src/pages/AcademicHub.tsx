@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { BookOpen, Plus, Trash2, CheckCircle2, FileText, Edit3, X, TrendingUp } from 'lucide-react';
+import { BookOpen, Plus, Trash2, CheckCircle2, FileText, Edit3, X, TrendingUp, Calendar as CalendarIcon } from 'lucide-react';
 import { COLLECTIONS } from '../firebase';
 import { migrateLocalArray } from '../lib/migrateLocal';
 import { useFirestoreCollection } from '../lib/useFirestoreCollection';
@@ -9,6 +9,7 @@ interface LectureItem {
   type: 'הרצאה' | 'תרגול' | 'מעבדה';
   number: number;
   topic: string;
+  date?: string;
   watched: boolean;
 }
 
@@ -31,6 +32,11 @@ interface Course {
   practicumsCount: number;
   items: LectureItem[];
   assignments: AssignmentItem[];
+}
+
+function formatDate(value: string) {
+  const [y, m, d] = value.split('-');
+  return y && m && d ? `${d}/${m}/${y}` : value;
 }
 
 export function AcademicHub() {
@@ -64,8 +70,9 @@ export function AcademicHub() {
   const [assCustomStatus, setAssCustomStatus] = useState('');
   const [assNotes, setAssNotes] = useState('');
   const [assTeamSize, setAssTeamSize] = useState('לבד');
+  const [editingAssId, setEditingAssId] = useState<string | null>(null);
 
-  const [editingItem, setEditingItem] = useState<{ courseId: string; itemId: string; topic: string } | null>(null);
+  const [editingItem, setEditingItem] = useState<{ courseId: string; itemId: string; topic: string; date: string } | null>(null);
 
   useEffect(() => {
     void migrateLocalArray('academic-hub-courses-data', COLLECTIONS.tasks);
@@ -134,13 +141,62 @@ export function AcademicHub() {
     if (!course) return;
     persistCourse({
       ...course,
-      items: course.items.map((it) => (it.id === editingItem.itemId ? { ...it, topic: editingItem.topic } : it)),
+      items: course.items.map((it) =>
+        it.id === editingItem.itemId ? { ...it, topic: editingItem.topic, date: editingItem.date } : it,
+      ),
     });
     setEditingItem(null);
   };
 
+  const resetAssignmentForm = () => {
+    setAssTitle('');
+    setAssWeight('');
+    setAssGrade('');
+    setAssStatus('לביצוע');
+    setAssCustomStatus('');
+    setAssNotes('');
+    setAssTeamSize('לבד');
+    setEditingAssId(null);
+  };
+
+  const closeAssignmentModal = () => {
+    resetAssignmentForm();
+    setIsAddAssignmentOpen(false);
+  };
+
+  const openAddAssignment = () => {
+    resetAssignmentForm();
+    setIsAddAssignmentOpen(true);
+  };
+
+  const openEditAssignment = (ass: AssignmentItem) => {
+    const isPreset = ['לביצוע', 'בתהליך', 'בעבודה', 'הושלם', 'הוגש', 'נבדק'].includes(ass.status);
+    setEditingAssId(ass.id);
+    setAssTitle(ass.title ?? '');
+    setAssWeight(ass.weight ?? '');
+    setAssGrade(ass.grade ?? '');
+    setAssStatus(isPreset ? ass.status : 'מותאם');
+    setAssCustomStatus(isPreset ? '' : ass.status ?? '');
+    setAssNotes(ass.notes ?? '');
+    setAssTeamSize(ass.teamSize ?? '');
+    setIsAddAssignmentOpen(true);
+  };
+
   const addAssignment = (courseId: string) => {
     if (!assTitle.trim()) return;
+    if (editingAssId) {
+      // עדכון מטלה קיימת בלבד — שאר המטלות והקורס לא משתנים
+      updateAssignment(courseId, editingAssId, {
+        title: assTitle.trim(),
+        weight: assWeight.trim(),
+        grade: assGrade.trim(),
+        status: assStatus === 'מותאם' ? assCustomStatus.trim() || 'מותאם' : assStatus,
+        notes: assNotes.trim(),
+        teamSize: assTeamSize.trim(),
+      });
+      closeAssignmentModal();
+      return;
+    }
     const newAss: AssignmentItem = {
       id: crypto.randomUUID(),
       title: assTitle.trim(),
@@ -154,14 +210,7 @@ export function AcademicHub() {
     const course = courses.find((c) => c.id === courseId);
     if (!course) return;
     persistCourse({ ...course, assignments: [...course.assignments, newAss] });
-    setAssTitle('');
-    setAssWeight('');
-    setAssGrade('');
-    setAssStatus('לביצוע');
-    setAssCustomStatus('');
-    setAssNotes('');
-    setAssTeamSize('לבד');
-    setIsAddAssignmentOpen(false);
+    closeAssignmentModal();
   };
 
   const updateAssignment = (courseId: string, assId: string, patch: Partial<AssignmentItem>) => {
@@ -318,12 +367,18 @@ export function AcademicHub() {
                               <CheckCircle2 size={16} />
                             </button>
                           </div>
+                          {item.date && (
+                            <span className="flex items-center gap-1 text-[11px] text-stone-500">
+                              <CalendarIcon size={12} className="text-indigo-500" />
+                              {formatDate(item.date)}
+                            </span>
+                          )}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-xs text-stone-700 font-medium truncate flex-1">
                               {item.topic ? `נושא: ${item.topic}` : <span className="text-stone-400 italic">לא הוגדר נושא שיעור</span>}
                             </span>
                             <button
-                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic })}
+                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic ?? '', date: item.date ?? '' })}
                               className="p-1 rounded-lg hover:bg-stone-100 text-stone-400 hover:text-indigo-600 transition cursor-pointer shrink-0"
                             >
                               <Edit3 size={14} />
@@ -363,12 +418,18 @@ export function AcademicHub() {
                               <CheckCircle2 size={16} />
                             </button>
                           </div>
+                          {item.date && (
+                            <span className="flex items-center gap-1 text-[11px] text-stone-500">
+                              <CalendarIcon size={12} className="text-indigo-500" />
+                              {formatDate(item.date)}
+                            </span>
+                          )}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-xs text-stone-700 font-medium truncate flex-1">
                               {item.topic ? `נושא: ${item.topic}` : <span className="text-stone-400 italic">לא הוגדר נושא תרגול</span>}
                             </span>
                             <button
-                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic })}
+                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic ?? '', date: item.date ?? '' })}
                               className="p-1 rounded-lg hover:bg-stone-100 text-stone-400 hover:text-indigo-600 transition cursor-pointer shrink-0"
                             >
                               <Edit3 size={14} />
@@ -408,12 +469,18 @@ export function AcademicHub() {
                               <CheckCircle2 size={16} />
                             </button>
                           </div>
+                          {item.date && (
+                            <span className="flex items-center gap-1 text-[11px] text-stone-500">
+                              <CalendarIcon size={12} className="text-indigo-500" />
+                              {formatDate(item.date)}
+                            </span>
+                          )}
                           <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-100">
                             <span className="text-xs text-stone-700 font-medium truncate flex-1">
                               {item.topic ? `נושא: ${item.topic}` : <span className="text-stone-400 italic">לא הוגדר נושא מעבדה</span>}
                             </span>
                             <button
-                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic })}
+                              onClick={() => setEditingItem({ courseId: activeCourse.id, itemId: item.id, topic: item.topic ?? '', date: item.date ?? '' })}
                               className="p-1 rounded-lg hover:bg-stone-100 text-stone-400 hover:text-indigo-600 transition cursor-pointer shrink-0"
                             >
                               <Edit3 size={14} />
@@ -434,7 +501,7 @@ export function AcademicHub() {
                     עבודות ומטלות בקורס
                   </h3>
                   <button
-                    onClick={() => setIsAddAssignmentOpen(true)}
+                    onClick={openAddAssignment}
                     className="flex items-center gap-1.5 text-xs bg-indigo-600 text-white px-3.5 py-2 rounded-xl font-medium hover:bg-indigo-700 transition cursor-pointer shadow-xs"
                   >
                     <Plus size={14} />
@@ -454,17 +521,30 @@ export function AcademicHub() {
                           <div>
                             <h4 className="font-bold text-stone-900 text-sm">{ass.title}</h4>
                             <div className="flex items-center gap-2 mt-1 text-xs text-stone-500 flex-wrap">
-                              {ass.weight && <span className="bg-stone-100 px-2 py-0.5 rounded-md font-medium">משקל: {ass.weight}%</span>}
-                              {ass.grade && <span className="bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded-md font-medium">ציון: {ass.grade}</span>}
-                              <span className="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded-md font-medium">{ass.teamSize}</span>
+                              <span className="bg-stone-100 px-2 py-0.5 rounded-md font-medium">
+                                אחוז מהציון: {ass.weight ? `${String(ass.weight).replace('%', '')}%` : 'לא הוזן'}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-md font-medium ${ass.grade ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'}`}>
+                                ציון: {ass.grade ? ass.grade : 'טרם התקבל'}
+                              </span>
+                              {ass.teamSize && <span className="bg-indigo-50 text-indigo-800 px-2 py-0.5 rounded-md font-medium">{ass.teamSize}</span>}
                             </div>
                           </div>
-                          <button
-                            onClick={() => deleteAssignment(activeCourse.id, ass.id)}
-                            className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-stone-50 transition cursor-pointer"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              onClick={() => openEditAssignment(ass)}
+                              className="p-1 rounded-lg text-stone-400 hover:text-indigo-600 hover:bg-stone-50 transition cursor-pointer"
+                              title="עריכת מטלה"
+                            >
+                              <Edit3 size={16} />
+                            </button>
+                            <button
+                              onClick={() => deleteAssignment(activeCourse.id, ass.id)}
+                              className="p-1 rounded-lg text-stone-400 hover:text-rose-600 hover:bg-stone-50 transition cursor-pointer"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
                         </div>
 
                         <div className="flex items-center justify-between pt-2 border-t border-stone-100 text-xs gap-2">
@@ -590,11 +670,11 @@ export function AcademicHub() {
 
       {/* מודאל הוספת עבודה */}
       {isAddAssignmentOpen && activeCourse && (
-        <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={() => setIsAddAssignmentOpen(false)}>
+        <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={closeAssignmentModal}>
           <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6 space-y-4 border border-stone-100 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
-              <h3 className="font-bold text-stone-900 text-base">הוספת עבודה ל-{activeCourse.name}</h3>
-              <button onClick={() => setIsAddAssignmentOpen(false)} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
+              <h3 className="font-bold text-stone-900 text-base">{editingAssId ? 'עריכת עבודה' : `הוספת עבודה ל-${activeCourse.name}`}</h3>
+              <button onClick={closeAssignmentModal} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
                 <X size={18} />
               </button>
             </div>
@@ -690,7 +770,7 @@ export function AcademicHub() {
                 disabled={!assTitle.trim()}
                 className="bg-stone-900 text-white text-sm font-medium px-5 py-2.5 rounded-2xl hover:bg-stone-800 transition disabled:opacity-30 cursor-pointer shadow-xs"
               >
-                הוסף עבודה
+                {editingAssId ? 'שמור שינויים' : 'הוסף עבודה'}
               </button>
             </div>
           </div>
@@ -702,7 +782,7 @@ export function AcademicHub() {
         <div className="fixed inset-0 bg-stone-900/20 backdrop-blur-xs flex items-center justify-center z-50 p-4" onClick={() => setEditingItem(null)}>
           <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6 space-y-4 border border-stone-100" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between">
-              <h3 className="font-bold text-stone-900 text-base">עריכת נושא שיעור</h3>
+              <h3 className="font-bold text-stone-900 text-base">עריכת נושא ותאריך</h3>
               <button onClick={() => setEditingItem(null)} className="p-1.5 rounded-xl hover:bg-stone-100 text-stone-400 hover:text-stone-600 transition cursor-pointer">
                 <X size={18} />
               </button>
@@ -721,12 +801,22 @@ export function AcademicHub() {
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-medium text-stone-500 mb-1">תאריך (אופציונלי)</label>
+              <input
+                type="date"
+                value={editingItem.date}
+                onChange={(e) => setEditingItem({ ...editingItem, date: e.target.value })}
+                className="w-full text-sm border border-stone-200 rounded-2xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              />
+            </div>
+
             <div className="pt-2 flex justify-end">
               <button
                 onClick={saveTopic}
                 className="bg-stone-900 text-white text-sm font-medium px-5 py-2.5 rounded-2xl hover:bg-stone-800 transition cursor-pointer shadow-xs"
               >
-                שמור נושא
+                שמור
               </button>
             </div>
           </div>
