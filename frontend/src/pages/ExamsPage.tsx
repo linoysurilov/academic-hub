@@ -12,6 +12,30 @@ interface ExamItem {
   grade: string;
 }
 
+function dateInfo(value: string) {
+  const empty = { day: '', month: '', label: 'טרם נקבע תאריך', shortLabel: 'טרם נקבע תאריך', countdown: '', past: false, soon: false };
+  if (!value) return empty;
+  const [y, m, d] = value.split('-').map(Number);
+  if (!y || !m || !d) return { ...empty, label: value, shortLabel: value };
+  const date = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diff = Math.round((date.getTime() - today.getTime()) / 86400000);
+  let countdown = '';
+  if (diff === 0) countdown = 'היום';
+  else if (diff === 1) countdown = 'מחר';
+  else if (diff > 1) countdown = `בעוד ${diff} ימים`;
+  return {
+    day: String(d),
+    month: date.toLocaleDateString('he-IL', { month: 'short' }),
+    label: date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    shortLabel: date.toLocaleDateString('he-IL', { weekday: 'long' }),
+    countdown,
+    past: diff < 0,
+    soon: diff >= 0 && diff <= 7,
+  };
+}
+
 export function ExamsPage() {
   const { items, add, save, remove } = useFirestoreCollection<ExamItem>(COLLECTIONS.exams);
   const exams = useMemo(() => {
@@ -117,54 +141,82 @@ export function ExamsPage() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {exams.map((exam) => (
-            <div key={exam.id} className="bg-stone-50/60 p-5 rounded-3xl border border-stone-200/80 shadow-2xs flex flex-col justify-between gap-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-stone-900 text-base">{exam.courseName}</h3>
-                  <div className="flex items-center gap-2 mt-2 text-xs text-stone-600 flex-wrap">
-                    <span className="flex items-center gap-1 bg-white px-2.5 py-1 rounded-xl border border-stone-200/60">
-                      <CalendarIcon size={14} className="text-indigo-600" />
-                      {exam.date ? exam.date : 'טרם נקבע תאריך'}
-                    </span>
+        <ul className="divide-y divide-stone-100 overflow-hidden rounded-3xl border border-stone-200/70 bg-white">
+          {exams.map((exam) => {
+            const info = dateInfo(exam.date);
+            return (
+              <li
+                key={exam.id}
+                className={`flex items-center gap-3 px-3 py-3.5 transition hover:bg-stone-50/70 sm:gap-4 sm:px-5 sm:py-4 ${info.past ? 'opacity-60' : ''}`}
+              >
+                {/* בלוק תאריך */}
+                <div
+                  className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl sm:h-16 sm:w-16 ${
+                    info.day ? (info.past ? 'bg-stone-100 text-stone-500' : 'bg-indigo-50 text-indigo-700') : 'bg-stone-50 text-stone-300'
+                  }`}
+                >
+                  {info.day ? (
+                    <>
+                      <span className="text-xl font-bold leading-none sm:text-2xl">{info.day}</span>
+                      <span className="mt-1 text-[10px] font-medium sm:text-[11px]">{info.month}</span>
+                    </>
+                  ) : (
+                    <CalendarIcon size={20} />
+                  )}
+                </div>
+
+                {/* פרטי המבחן */}
+                <div className="min-w-0 flex-1">
+                  <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-stone-900 sm:truncate sm:text-base">{exam.courseName}</h3>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+                    <span className="hidden sm:inline">{info.label}</span>
+                    <span className="sm:hidden">{info.shortLabel}</span>
                     {exam.time && (
-                      <span className="flex items-center gap-1 bg-white px-2.5 py-1 rounded-xl border border-stone-200/60">
-                        <Clock size={14} className="text-amber-600" />
+                      <span className="flex items-center gap-1">
+                        <Clock size={12} className="text-stone-400" />
                         {exam.time}
+                      </span>
+                    )}
+                    {info.countdown && (
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${info.soon ? 'bg-rose-50 text-rose-700' : 'bg-stone-100 text-stone-600'}`}>
+                        {info.countdown}
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+
+                {/* ציון */}
+                <span
+                  className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold sm:px-3 ${
+                    exam.grade ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-400'
+                  }`}
+                  title="ציון מבחן"
+                >
+                  <Award size={13} className="hidden sm:block" />
+                  {exam.grade ? exam.grade : '—'}
+                </span>
+
+                {/* פעולות */}
+                <div className="flex shrink-0 items-center">
                   <button
                     onClick={() => openEdit(exam)}
-                    className="p-1.5 rounded-xl text-stone-400 hover:text-indigo-600 hover:bg-white transition cursor-pointer"
+                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-indigo-600 cursor-pointer"
                     title="עריכת מבחן"
                   >
                     <Edit3 size={16} />
                   </button>
                   <button
                     onClick={() => deleteExam(exam.id)}
-                    className="p-1.5 rounded-xl text-stone-400 hover:text-rose-600 hover:bg-white transition cursor-pointer"
+                    className="rounded-xl p-1.5 text-stone-400 transition hover:bg-white hover:text-rose-600 cursor-pointer"
+                    title="מחיקת מבחן"
                   >
                     <Trash2 size={16} />
                   </button>
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-3 border-t border-stone-200/60 text-xs">
-                <span className="text-stone-400 flex items-center gap-1">
-                  <Award size={14} />
-                  ציון מבחן:
-                </span>
-                <span className={`font-bold px-3 py-1 rounded-xl ${exam.grade ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200/70 text-stone-600'}`}>
-                  {exam.grade ? `${exam.grade} נק'` : 'טרם פורסם'}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
       {/* מודאל הוספת מבחן */}
