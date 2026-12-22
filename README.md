@@ -1,31 +1,22 @@
 <div align="center">
 
-<img src="frontend/public/pwa-192.png" alt="Academic & Life Hub logo" width="96" />
-
 # Academic & Life Hub
 
 **An installable, mobile-first web app that puts a student's whole semester in one place: calendar, weekly timetable, courses, exams, assignments and catch-up work.**
 
-[**Live demo**](https://academic-hub-snowy.vercel.app) · [Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run locally](#getting-started)
-
-![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?logo=tailwindcss&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firestore-FFCA28?logo=firebase&logoColor=black)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
-![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?logo=pwa&logoColor=white)
+[Features](#features) · [Tech stack](#tech-stack) · [Architecture](#architecture) · [Run locally](#getting-started)
 
 </div>
 
 ---
 
-## Why I built it
+## About
 
-During the semester my academic life was spread across too many places: the university portal for the timetable, a notes app for assignments, a paper calendar for exams, and my memory for the lectures I still had to catch up on.
+A student's semester is usually spread across many places: a timetable in one app, assignments in another, exam dates somewhere else, and a mental list of lectures to catch up on.
 
-I built **Academic & Life Hub** to replace all of them with one app that I actually use every day, on my phone, iPad and laptop. It is designed in Hebrew with a right-to-left layout, it shows Hebrew and Gregorian dates side by side, and it syncs instantly across all of my devices.
+**Academic & Life Hub** is a personal app that brings all of these into one place. It is designed in Hebrew with a right-to-left layout, shows Hebrew and Gregorian dates side by side, and keeps data in sync between phone, tablet and computer.
+
+> This is a personal project for my own use, so there is no public demo.
 
 <p align="center">
   <img src="docs/screenshots/exams.png" alt="Exams board" width="80%" />
@@ -36,12 +27,12 @@ I built **Academic & Life Hub** to replace all of them with one app that I actua
 | | |
 |---|---|
 | 📅 **Hebrew and Gregorian calendar** | A monthly view with Hebrew dates and Jewish holidays computed locally with `@hebcal/core`, plus colour-coded personal events (exam, submission, study, personal). It fits an iPhone screen with no horizontal scrolling. |
-| 🕘 **Weekly timetable** | A grid of courses by day and hour, with room and lecturer details and course notes. |
+| 🕘 **Weekly timetable** | A grid of courses by day and hour, with location and lecturer fields and per-course notes. |
 | 📚 **Study centre** | One space per course for lectures, tutorials and labs. Each item has a topic, a date and a "watched" checkbox, and each course shows a live progress bar. Each course also tracks its graded work, with weight, grade, status and team size. |
 | 📝 **Exams board** | A clean list that sorts itself by date and time. It shows a "days left" countdown, highlights exams within the next week and fades exams that are over. |
 | ✅ **Tasks** | Three sections. **Academic tasks** have a course, due date, optional weight and grade, notes and a submitted checkbox. **General tasks** cover everything else. **Catch-ups** are grouped per course: ticking an item removes it, with an *undo* option. |
-| 📱 **Installable PWA** | Add it to the home screen on iOS or Android and it runs like a native app. It updates itself in the background. |
-| ⚡ **Real-time sync** | Every change is saved to Cloud Firestore and appears on every open device right away. |
+| 📱 **Installable PWA** | Can be added to the home screen on iOS or Android and opens like an app. New versions are picked up automatically when the app is reopened. |
+| ⚡ **Real-time sync** | Data is stored in Cloud Firestore through real-time listeners, so a change made on one device shows up on the others. |
 
 ## Screenshots
 
@@ -73,9 +64,9 @@ I built **Academic & Life Hub** to replace all of them with one app that I actua
 | **Data and auth** | Cloud Firestore with real-time listeners, Firebase anonymous auth |
 | **Domain logic** | `@hebcal/core` for Hebrew dates and holidays |
 | **PWA** | `vite-plugin-pwa` and Workbox: offline app shell, auto-update, iOS home-screen icons |
-| **Backend service** | Python, FastAPI, SQLAlchemy 2, PostgreSQL, httpx |
+| **Backend service (standalone)** | Python 3.12, FastAPI, SQLAlchemy 2, PostgreSQL, httpx |
 | **DevOps** | Docker Compose for local Postgres and the API; Vercel for the frontend; Render or Railway for the backend |
-| **Tooling** | oxlint, strict TypeScript builds (`tsc -b`) |
+| **Tooling** | oxlint, type-checked builds (`tsc -b`) |
 
 ## Architecture
 
@@ -106,7 +97,7 @@ flowchart LR
 - **Safe changes to live data.** Edits write with `setDoc(..., { merge: true })`, so new fields (lesson dates, task grades) are added without breaking or rewriting records that already exist. A one-time migration moves older `localStorage` data into Firestore.
 - **Smart ordering.** Exams sort by date and then time. Catch-ups sort by type (lecture, tutorial, lab) and then by number, so the list reads like a syllabus.
 - **Built for right-to-left and mobile from the start.** The whole interface is laid out right to left and scales from a 390 px iPhone to a desktop. For example, the month grid shrinks to fit a phone instead of scrolling sideways.
-- **Free-text task parser.** A backend service turns text like `"Title: HW 3 — Description: chapters 4–5"` (in English or Hebrew) into a structured task through the REST API.
+- **Free-text task parser.** A separate FastAPI service turns text like `"Title: HW 3 Description: chapters 4–5"` (with English or Hebrew labels) into a structured task and stores it through its REST API. The web app itself does not call this service yet; it reads and writes Firestore directly.
 - **Each part deploys on its own.** The frontend and backend live in one monorepo but have separate hosting, environment variables and CORS settings, including preview deployments on Vercel.
 
 ## Project structure
@@ -132,8 +123,8 @@ academic-hub/
 ## Getting started
 
 ### Prerequisites
-- Node.js 20 or later and npm
-- Python 3.11 or later (backend only)
+- Node.js 20.19+ or 22.12+ (required by Vite 8) and npm
+- Python 3.12 (backend only)
 - Docker (only for the local Postgres database)
 - A Firebase project with Firestore and anonymous auth turned on
 
@@ -180,12 +171,12 @@ Each push to `main` deploys the frontend to Vercel automatically.
 - [ ] Sign in with Google, with per-user data and stricter Firestore rules
 - [ ] Push reminders before exams and deadlines
 - [ ] A weighted grade calculator for each course
-- [ ] A natural-language "quick add" in the UI, powered by the task agent
+- [ ] Connect the web app to the backend task parser for a natural-language "quick add"
 
 ---
 
 <div align="center">
 
-Built by **[Linoy Surilov](https://github.com/linoysurilov)** · If you find this project interesting, a ⭐ is appreciated!
+Built by **[Linoy Surilov](https://github.com/linoysurilov)**
 
 </div>
