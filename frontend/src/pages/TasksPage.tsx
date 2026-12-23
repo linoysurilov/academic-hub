@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTodayKey } from '../lib/useTodayKey';
 import { ListChecks, Plus, Trash2, Edit3, X, Check, GraduationCap, Sparkles, Calendar as CalendarIcon, StickyNote, RotateCcw } from 'lucide-react';
 import { COLLECTIONS } from '../firebase';
 import { useFirestoreCollection } from '../lib/useFirestoreCollection';
@@ -63,6 +64,7 @@ const inputClass =
   'w-full text-sm border border-stone-200 rounded-2xl px-4 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500';
 
 export function TasksPage() {
+  useTodayKey(); // רענון הספירה לאחור כשהיום מתחלף
   const { items, loading, error, add, save, remove } = useFirestoreCollection<TaskItem>(COLLECTIONS.todos);
   // קריאה בלבד של שמות הקורסים ממרכז הלימודים
   const { items: courseDocs } = useFirestoreCollection<CourseRef>(COLLECTIONS.tasks);

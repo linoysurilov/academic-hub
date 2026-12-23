@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useTodayKey } from '../lib/useTodayKey';
 import { CalendarDays, Plus, Trash2, Award, Clock, Calendar as CalendarIcon, X, Edit3 } from 'lucide-react';
 import { COLLECTIONS } from '../firebase';
 import { migrateLocalArray } from '../lib/migrateLocal';
@@ -37,6 +38,7 @@ function dateInfo(value: string) {
 }
 
 export function ExamsPage() {
+  useTodayKey(); // רענון הספירה לאחור כשהיום מתחלף
   const { items, add, save, remove } = useFirestoreCollection<ExamItem>(COLLECTIONS.exams);
   const exams = useMemo(() => {
     // מיון לפי תאריך ואז לפי שעה; מבחנים בלי תאריך מופיעים בסוף

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTodayKey } from '../lib/useTodayKey'
 import { ChevronLeft, ChevronRight, Clock, Plus, Trash2 } from 'lucide-react'
 import { COLLECTIONS } from '../firebase'
 import {
@@ -32,21 +33,34 @@ const EVENT_COLORS = [
 ] as const
 
 export function CalendarPage() {
+  // מתעדכן לבד כשהיום מתחלף, גם אם האפליקציה נשארה פתוחה ברקע
+  const liveTodayKey = useTodayKey()
   const range = useMemo(() => {
-    const now = new Date()
-    const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const [y, m, d] = liveTodayKey.split('-').map(Number)
+    const todayDate = new Date(y, m - 1, d)
     return {
       today: todayDate,
       todayKey: toDateKey(todayDate),
       minMonth: addMonths(todayDate, -12),
       maxMonth: addMonths(todayDate, 12),
     }
-  }, [])
+  }, [liveTodayKey])
   const { today, todayKey, minMonth, maxMonth } = range
 
   const { items: events, loading, add, remove } = useFirestoreCollection<CalendarEvent>(COLLECTIONS.calendar)
   const [view, setView] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedKey, setSelectedKey] = useState(todayKey)
+
+  // כשהיום מתחלף: אם הלוח הצביע על "היום" הקודם, עוברים ליום החדש (ולחודש שלו)
+  const [prevTodayKey, setPrevTodayKey] = useState(todayKey)
+  if (prevTodayKey !== todayKey) {
+    setPrevTodayKey(todayKey)
+    if (selectedKey === prevTodayKey) setSelectedKey(todayKey)
+    const [py, pm] = prevTodayKey.split('-').map(Number)
+    if (view.getFullYear() === py && view.getMonth() === pm - 1) {
+      setView(new Date(today.getFullYear(), today.getMonth(), 1))
+    }
+  }
   const [title, setTitle] = useState('')
   const [time, setTime] = useState('')
   const [type, setType] = useState<CalendarEvent['type']>('study')
